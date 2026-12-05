@@ -46,8 +46,6 @@ class Spriter
         if (!file_exists($this->output_location)) {
             mkdir($this->output_location);
         }
-
-        $this->fetchData();
     }
 
     public function createSprites()
@@ -81,16 +79,6 @@ class Spriter
         $this->data[$data_type][$key]['found'] = true;
     }
 
-    protected function fetchData()
-    {
-        foreach (self::DATA_TYPES as $data_type) {
-            $this->data[$data_type] = json_decode(
-                file_get_contents("{$this->sprites_repo_location}/data/{$data_type}.json"),
-                true
-            );
-        }
-    }
-
     protected function compileSpeciesSprites() : array
     {
         $minisprites_dir = "{$this->sprites_repo_location}/" . self::MINISPRITES_DIR;
@@ -111,18 +99,22 @@ class Spriter
                 $sub_code = $info[1];
             }
 
-            $species = $this->data[self::DTYPE_SPECIES][$main_code];
+            $species = [
+                'base' => substr($main_code, 1),
+                'forme' => substr($sub_code, 1),
+            ];
+
+            if ($species['forme'] == "smogon") {
+                $species['forme'] = "";
+            }
+
             $mon_code = str_replace(
-                [ '-', ' ', '.', "'", "’" ],
-                [ '', '', '', '', '' ],
+                [ '-', ' ', '.', "'", "’", '_' ],
+                [ '', '', '', '', '', '' ],
                 strtolower("{$species['base']}{$species['forme']}")
             );
 
             if (!empty($species['found'])) {
-                continue;
-            }
-
-            if ($species['num'] < 0) {
                 continue;
             }
 
@@ -132,24 +124,14 @@ class Spriter
 
             $this->data[self::DTYPE_SPECIES][$main_code]['found'] = true;
 
-            $sprite_file_base = "{$mon_sprite_file['path']}/{$species['sid']}";
-            foreach ([ '', '-a', '-vsmogon', '-f' ] as $append) {
-                $filepath = "{$sprite_file_base}{$append}.png";
-                if (file_exists($filepath)) {
-                    $mon_sprite_files[] = [
-                        'code' => $mon_code,
-                        'num'  => $species['num'],
-                        'path' => $filepath,
-                    ];
-                    break;
-                }
+            $filepath = "{$mon_sprite_file['path']}/{$mon_sprite_file['file']}";
+            if (file_exists($filepath)) {
+                $mon_sprite_files[] = [
+                    'code' => $mon_code,
+                    'path' => $filepath,
+                ];
             }
         }
-
-        // put them in dex-ish order for aesthetics, I guess?
-        usort($mon_sprite_files, function($a, $b) {
-            return $a['num'] > $b['num'] ? 1 : -1;
-        });
 
         return $mon_sprite_files;
     }
@@ -166,16 +148,11 @@ class Spriter
         $item_sprite_files = [];
 
         foreach ($scanned_sprite_files as $item_sprite_file) {
-            $code = $item_sprite_file['code'];
-            $item = $this->data[self::DTYPE_ITEMS][$code];
+            $code = str_replace('_', '', substr($item_sprite_file['code'], 1));
 
             $filepath = "{$item_sprite_file['path']}/{$item_sprite_file['file']}";
             $item_sprite_files[] = [
-                'code' => str_replace(
-                    [ '-', ' ', "'" ],
-                    [ '', '', '' ],
-                    strtolower($item['names'][0]),
-                ),
+                'code' => $code,
                 'path' => $filepath,
             ];
         }
@@ -195,16 +172,9 @@ class Spriter
             }
 
             $code = str_replace('.png', '', $file);
-            $code_parts = explode('-', $code);
-
-            if (empty($this->data[$data_type][$code_parts[0]])) {
-                continue;
-            }
-
-            $value = $this->data[$data_type][$code_parts[0]];
 
             $sprite_files[] = [
-                'code' => $code_parts[0],
+                'code' => $code,
                 'file' => $file,
                 'path' => $dir,
             ];
